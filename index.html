@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>С Новым Годом ❤️</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #05050a;
+      color: #ffffff;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Полноэкранный Canvas */
+    #scene {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+    }
+
+    /* Верхний минималистичный заголовок */
+    .header-title {
+      position: fixed;
+      top: clamp(20px, 5vh, 44px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: clamp(16px, 4.2vw, 22px);
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      color: rgba(255, 255, 255, 0.92);
+      text-shadow: 0 0 14px rgba(255, 110, 150, 0.45);
+      pointer-events: none;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+    }
+
+    .cursor {
+      display: inline-block;
+      margin-left: 4px;
+      color: #fb7185;
+      animation: blink 0.85s steps(1) infinite;
+    }
+
+    @keyframes blink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+
+    /* Кнопка "Повторить" в правом верхнем углу */
+    .replay-btn {
+      position: fixed;
+      top: clamp(16px, 3.8vh, 30px);
+      right: clamp(16px, 4vw, 30px);
+      z-index: 20;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(12, 14, 24, 0.65);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: rgba(255, 255, 255, 0.88);
+      font-family: 'Inter', sans-serif;
+      font-size: 13px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-6px);
+      transition: opacity 0.5s ease, transform 0.3s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .replay-btn.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+
+    .replay-btn:hover {
+      background: rgba(30, 34, 52, 0.88);
+      border-color: rgba(255, 255, 255, 0.35);
+    }
+
+    .replay-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Финальное поздравление */
+    .final-message {
+      position: fixed;
+      bottom: clamp(28px, 6.5vh, 64px);
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      width: min(92vw, 480px);
+      text-align: center;
+      z-index: 12;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 1.4s ease, transform 1.4s ease;
+      font-size: clamp(20px, 5.2vw, 28px);
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: #fff7ed;
+      text-shadow:
+        0 2px 12px rgba(0, 0, 0, 0.85),
+        0 0 20px rgba(251, 191, 36, 0.55),
+        0 0 38px rgba(244, 63, 94, 0.38);
+    }
+
+    .final-message.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Полноэкранный Canvas -->
+  <canvas id="scene"></canvas>
+
+  <!-- Заголовок сверху -->
+  <div class="header-title">
+    <span id="typed-text">для тебя</span><span class="cursor">|</span>
+  </div>
+
+  <!-- Кнопка Повторить -->
+  <button class="replay-btn" id="replay-btn" type="button" aria-label="Повторить анимацию">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+      <path d="M3 3v5h5"></path>
+    </svg>
+    Повторить
+  </button>
+
+  <!-- Финальное поздравление -->
+  <div class="final-message" id="final-message">с новым годом маленькая❤️</div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById('scene');
+      const ctx = canvas.getContext('2d');
+      const replayBtn = document.getElementById('replay-btn');
+      const finalMessage = document.getElementById('final-message');
+
+      // --- Состояние сцены ---
+      // Фазы: 'heart' -> 'morph' -> 'tree' -> 'star' -> 'final'
+      let phase = 'heart';
+      let spiralProgress = 0; // Навсегда остаётся 1 после завершения роста спирали
+      let starProgress = 0;   // 0..1 для плавного появления звезды
+      let morphProgress = 0;  // 0..1 для превращения сердца в ёлку
+
+      let W = 0;
+      let H = 0;
+      let DPR = 1;
+      let centerX = 0;
+      let centerY = 0;
+      let hitRadius = 120;
+      let treeTopY = 0;
+      let treeBottomY = 0;
+      let treeWidth = 0;
+
+      const startTime = performance.now();
+      let lastFrameTime = startTime;
+
+      // Признания вокруг сердца
+      const LOVE_PHRASES = [
+        'люблю тебя', 'love', 'я тебя люблю', 'ты лучшая',
+        '❤️', 'моя радость', 'навсегда', 'ты моё всё',
+        'love', 'самая нежная', '❤️', 'моё счастье'
+      ];
+
+      // Массивы объектов сцены
+      let particles = [];     // Общие пиксели: сердце -> ёлка
+      let loveWords = [];     // Плавающие фразы вокруг сердца
+      let clickSparks = [];   // Вспышка искр при нажатии
+      let spiralPoints = [];  // Золотая спиральная гирлянда
+      let snowflakes = [];    // Мягкий снег
+      let starRays = [];      // Лучи вспышки звезды
+      let bgTwinkles = [];    // Фоновые звёзды
+
+      // Математические функции
+      const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+      const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+      // Чёткая пиксель-арт матрица сердца (15 x 13)
+      const HEART_GRID = [
+        '000111000111000',
+        '001111101111100',
+        '011111111111110',
+        '111111111111111',
+        '111111111111111',
+        '111111111111111',
+        '011111111111110',
+        '001111111111100',
+        '000111111111000',
+        '000011111100000',
+        '000001111100000',
+        '000000111000000',
+        '000000010000000'
+      ];
+
+      // Построение всех элементов под текущие размеры экрана
+      function buildScene() {
+        const minSide = Math.min(W, H);
+        centerX = W * 0.5;
+        centerY = H * 0.46;
+
+        // Размеры сердца
+        const cols = HEART_GRID[0].length;
+        const rows = HEART_GRID.length;
+        const cellSize = Math.max(10, Math.min(minSide * 0.044, 24));
+        const heartW = cols * cellSize;
+        hitRadius = Math.max(heartW * 0.72, 115);
+
+        // Размеры ёлки
+        const treeHeight = clamp(H * 0.54, 240, 480);
+        treeWidth = Math.min(W * 0.78, treeHeight * 0.78);
+        treeTopY = centerY - treeHeight * 0.48;
+        treeBottomY = treeTopY + treeHeight;
+
+        // Пиксели сердца
+        const heartTargets = [];
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            if (HEART_GRID[r][c] === '1') {
+              const hx = centerX + (c - (cols - 1) / 2) * cellSize;
+              const hy = centerY + (r - (rows - 1) / 2) * cellSize;
+              const ny = r / rows;
+              const isHighlight = (r >= 2 && r <= 4 && c >= 3 && c <= 5);
+              let hColor = '#ff2a5f';
+              if (isHighlight) hColor = '#ffc2d1';
+              else if (ny < 0.28) hColor = '#ff5c8a';
+              else if (ny > 0.72) hColor = '#e11d48';
+              else hColor = Math.random() > 0.35 ? '#ff2a5f' : '#fb3f72';
+
+              heartTargets.push({ x: hx, y: hy, color: hColor, size: cellSize * 0.84 });
+            }
+          }
+        }
+
+        // Целевые точки пышной ярусной ёлки
+        const TOTAL_TREE_PARTICLES = Math.max(heartTargets.length, 400);
+        const treeTargets = [];
+        const ornamentColors = ['#fbbf24', '#f87171', '#60a5fa', '#fde047', '#fb7185', '#ffffff'];
+        const greenColors = ['#10b981', '#059669', '#22c55e', '#16a34a', '#34d399', '#047857'];
+
+        for (let i = 0; i < TOTAL_TREE_PARTICLES; i++) {
+          const t = Math.pow(Math.random(), 0.72);
+          const y = treeTopY + t * treeHeight;
+          const layerWave = 0.78 + 0.22 * Math.sin(t * Math.PI * 5 - 0.5);
+          const maxHalfW = (t * 0.52 * treeWidth) * layerWave;
+          const x = centerX + (Math.random() * 2 - 1) * maxHalfW;
+
+          const isOrnament = Math.random() < 0.17 && t > 0.12;
+          const color = isOrnament
+            ? ornamentColors[Math.floor(Math.random() * ornamentColors.length)]
+            : greenColors[Math.floor(Math.random() * greenColors.length)];
+
+          const size = isOrnament
+            ? clamp(minSide * 0.014, 4.5, 8.5)
+            : clamp(minSide * 0.011, 3.2, 6.2);
+
+          treeTargets.push({
+            x,
+            y,
+            color,
+            size,
+            isOrnament,
+            twinklePhase: Math.random() * Math.PI * 2,
+            twinkleSpeed: 2.2 + Math.random() * 3.0
+          });
+        }
+
+        // Единый массив частиц для плавного морфинга
+        particles = [];
+        for (let i = 0; i < treeTargets.length; i++) {
+          const src = heartTargets[i % heartTargets.length];
+          const dst = treeTargets[i];
+          const isPrimaryHeart = i < heartTargets.length;
+          const burstAng = Math.atan2(src.y - centerY, src.x - centerX) + (Math.random() - 0.5) * 0.9;
+          const burstDist = 25 + Math.random() * (minSide * 0.22);
+
+          particles.push({
+            hx: src.x,
+            hy: src.y,
+            hSize: isPrimaryHeart ? src.size : 0,
+            hColor: src.color,
+            isPrimaryHeart,
+            tx: dst.x,
+            ty: dst.y,
+            tSize: dst.size,
+            tColor: dst.color,
+            isOrnament: dst.isOrnament,
+            twinklePhase: dst.twinklePhase,
+            twinkleSpeed: dst.twinkleSpeed,
+            bx: src.x + Math.cos(burstAng) * burstDist,
+            by: src.y + Math.sin(burstAng) * burstDist,
+            delay: Math.random() * 0.26
+          });
+        }
+
+        // Плавающие признания вокруг сердца
+        loveWords = [];
+        const phraseRadiusBase = Math.max(heartW * 0.62, 130);
+        for (let i = 0; i < LOVE_PHRASES.length; i++) {
+          const angle = (Math.PI * 2 * i) / LOVE_PHRASES.length + (Math.random() - 0.5) * 0.16;
+          const radiusMult = 1.0 + (i % 3) * 0.18;
+          loveWords.push({
+            text: LOVE_PHRASES[i],
+            angle,
+            radius: Math.min(phraseRadiusBase * radiusMult, W * 0.43),
+            speed: (i % 2 === 0 ? 1 : -1) * (0.04 + Math.random() * 0.03),
+            phase: Math.random() * Math.PI * 2,
+            size: clamp(minSide * 0.03, 12, 16),
+            color: i % 3 === 0 ? '#fda4af' : (i % 2 === 0 ? '#f9a8d4' : '#fde68a')
+          });
+        }
+
+        // Точки золотой спирали (снизу вверх)
+        spiralPoints = [];
+        const spiralCount = 180;
+        const turns = 4.5;
+        for (let i = 0; i < spiralCount; i++) {
+          const u = i / (spiralCount - 1);
+          const invU = 1 - u;
+          const y = treeBottomY - u * treeHeight;
+          const r = (invU * 0.52 * treeWidth) + 8;
+          const ang = u * turns * Math.PI * 2;
+          const x = centerX + Math.cos(ang) * r;
+          const z = Math.sin(ang); // > 0 спереди ёлки, < 0 сзади
+          spiralPoints.push({
+            x,
+            y,
+            z,
+            size: 2.0 + (1 - u * 0.35) * 2.4,
+            offset: Math.random() * Math.PI * 2,
+            speed: 2.6 + Math.random() * 1.8
+          });
+        }
+
+        // Фоновые звёзды
+        bgTwinkles = [];
+        for (let i = 0; i < 65; i++) {
+          bgTwinkles.push({
+            x: Math.random() * W,
+            y: Math.random() * H,
+            r: 0.6 + Math.random() * 1.6,
+            phase: Math.random() * Math.PI * 2,
+            speed: 1.2 + Math.random() * 2.4
+          });
+        }
+
+        // Мягкий снег
+        snowflakes = [];
+        for (let i = 0; i < 75; i++) {
+          snowflakes.push({
+            x: Math.random() * W,
+            y: Math.random() * H,
+            r: 1.0 + Math.random() * 2.2,
+            vy: 22 + Math.random() * 38,
+            vx: (Math.random() - 0.5) * 14,
+            alpha: 0.25 + Math.random() * 0.55
+          });
+        }
+
+        // Лучи звезды на вершине
+        starRays = [];
+        for (let i = 0; i < 12; i++) {
+          starRays.push({
+            angle: (Math.PI * 2 * i) / 12,
+            length: (i % 2 === 0 ? 1 : 0.58) * clamp(minSide * 0.16, 48, 86)
+          });
+        }
+      }
+
+      // Настройка Canvas с devicePixelRatio
+      function resize() {
+        DPR = Math.min(window.devicePixelRatio || 1, 2);
+        W = window.innerWidth || document.documentElement.clientWidth || 360;
+        H = window.innerHeight || document.documentElement.clientHeight || 640;
+        canvas.width = Math.floor(W * DPR);
+        canvas.height = Math.floor(H * DPR);
+        canvas.style.width = W + 'px';
+        canvas.style.height = H + 'px';
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        buildScene();
+      }
+
+      // Вспышка искр при нажатии на сердце
+      function spawnClickSparks(x, y) {
+        clickSparks = [];
+        for (let i = 0; i < 42; i++) {
+          const ang = (Math.PI * 2 * i) / 42 + (Math.random() - 0.5) * 0.2;
+          const speed = 70 + Math.random() * 190;
+          clickSparks.push({
+            x,
+            y,
+            vx: Math.cos(ang) * speed,
+            vy: Math.sin(ang) * speed,
+            life: 1,
+            decay: 1.1 + Math.random() * 0.8,
+            size: 2 + Math.random() * 3.5,
+            color: i % 3 === 0 ? '#ffffff' : (i % 2 === 0 ? '#fda4af' : '#ff2a5f')
+          });
+        }
+      }
+
+      // Отрисовка сияющей звезды
+      function drawStar(x, y, radius, alpha, rot = 0) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        ctx.globalCompositeOperation = 'lighter';
+
+        const grad = ctx.createRadialGradient(0, 0, 1, 0, 0, radius * 1.9);
+        grad.addColorStop(0, `rgba(255, 252, 220, ${alpha})`);
+        grad.addColorStop(0.25, `rgba(251, 191, 36, ${alpha * 0.72})`);
+        grad.addColorStop(0.6, `rgba(245, 158, 11, ${alpha * 0.22})`);
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 1.9, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = `rgba(255, 255, 240, ${alpha})`;
+        ctx.beginPath();
+        const spikes = 4;
+        for (let i = 0; i < spikes * 2; i++) {
+          const r = i % 2 === 0 ? radius : radius * 0.22;
+          const a = (i * Math.PI) / spikes;
+          if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Отрисовка золотой спиральной гирлянды (ВЫЗЫВАЕТСЯ НА КАЖДОМ КАДРЕ ПОКА spiralProgress > 0)
+      function drawGarland(isFront, globalT) {
+        if (spiralProgress <= 0) return;
+
+        const maxIdx = Math.max(1, Math.floor(easeInOutCubic(spiralProgress) * spiralPoints.length));
+
+        ctx.save();
+        // 1. Сама светящаяся золотая нить гирлянды (постоянная видимая прозрачность >= 0.8)
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = isFront ? 'rgba(251, 191, 36, 0.88)' : 'rgba(217, 119, 6, 0.8)';
+        ctx.lineWidth = isFront ? 2.4 : 1.6;
+        ctx.shadowColor = '#fbbf24';
+        ctx.shadowBlur = isFront ? 10 : 5;
+
+        let drawingSegment = false;
+        ctx.beginPath();
+        for (let i = 0; i < maxIdx; i++) {
+          const sp = spiralPoints[i];
+          const matchesLayer = (sp.z >= 0) === isFront;
+          if (matchesLayer) {
+            if (!drawingSegment) {
+              ctx.moveTo(sp.x, sp.y);
+              drawingSegment = true;
+            } else {
+              ctx.lineTo(sp.x, sp.y);
+            }
+          } else {
+            drawingSegment = false;
+          }
+        }
+        ctx.stroke();
+
+        // 2. Лампочки на гирлянде с гарантированным минимумом alpha = 0.78 + 0.22 * sin(...)
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < maxIdx; i++) {
+          const sp = spiralPoints[i];
+          if ((sp.z >= 0) !== isFront) continue;
+
+          // Мягкое переливание без гашения
+          const baseAlpha = 0.78 + 0.22 * Math.sin(globalT * sp.speed + sp.offset);
+          // Бегущая световая волна вдоль всей спирали
+          const wave = Math.pow(0.5 + 0.5 * Math.sin(globalT * 2.4 - i * 0.14), 4);
+          const isHot = wave > 0.75 || (spiralProgress < 1 && i > maxIdx - 6);
+
+          ctx.globalAlpha = baseAlpha;
+          ctx.fillStyle = isHot ? '#fffbeb' : '#fbbf24';
+          ctx.shadowColor = '#fbbf24';
+          ctx.shadowBlur = isFront ? (8 + wave * 12) : 5;
+
+          const r = sp.size * (isFront ? 1.15 : 0.88) * (1 + wave * 0.28);
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Яркий огонёк на конце растущей гирлянды
+        if (spiralProgress < 0.99 && maxIdx > 0) {
+          const head = spiralPoints[maxIdx - 1];
+          if ((head.z >= 0) === isFront) {
+            drawStar(head.x, head.y, 12, 0.95, globalT * 3);
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // Проверка клика/наведения на область сердца
+      function isInsideHeart(x, y) {
+        return Math.hypot(x - centerX, y - centerY) <= hitRadius;
+      }
+
+      // Запуск превращения
+      function triggerMorph() {
+        if (phase !== 'heart') return;
+        phase = 'morph';
+        morphProgress = 0;
+        canvas.style.cursor = 'default';
+        spawnClickSparks(centerX, centerY);
+      }
+
+      // Полный сброс сцены
+      function resetScene() {
+        phase = 'heart';
+        morphProgress = 0;
+        spiralProgress = 0;
+        starProgress = 0;
+        clickSparks = [];
+        finalMessage.classList.remove('visible');
+        replayBtn.classList.remove('visible');
+      }
+
+      // Главный цикл анимации
+      function render(now) {
+        const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
+        lastFrameTime = now;
+        const globalT = (now - startTime) / 1000;
+
+        // Обновление прогресса фаз (строго вперёд, spiralProgress навсегда защёлкивается на 1)
+        if (phase === 'morph') {
+          morphProgress = Math.min(1, morphProgress + dt / 2.6);
+          if (morphProgress >= 1) {
+            phase = 'tree';
+          }
+        } else if (phase === 'tree') {
+          spiralProgress = Math.min(1, spiralProgress + dt / 3.0);
+          if (spiralProgress >= 1) {
+            phase = 'star';
+          }
+        } else if (phase === 'star') {
+          spiralProgress = 1; // Гарантированно остаётся 1
+          starProgress = Math.min(1, starProgress + dt / 1.4);
+          if (starProgress >= 1) {
+            phase = 'final';
+            finalMessage.classList.add('visible');
+            replayBtn.classList.add('visible');
+          }
+        } else if (phase === 'final') {
+          spiralProgress = 1;
+          starProgress = 1;
+        }
+
+        // Очистка фона
+        ctx.fillStyle = '#05050a';
+        ctx.fillRect(0, 0, W, H);
+
+        // Фоновые звёздочки
+        ctx.save();
+        for (const st of bgTwinkles) {
+          const a = 0.2 + 0.35 * (0.5 + 0.5 * Math.sin(globalT * st.speed + st.phase));
+          ctx.globalAlpha = a;
+          ctx.fillStyle = '#e2e8f0';
+          ctx.beginPath();
+          ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Мягкий снегопад на фазах star и final
+        if (phase === 'star' || phase === 'final') {
+          const snowAlphaMult = phase === 'star' ? clamp(starProgress * 1.3) : 1;
+          ctx.save();
+          ctx.fillStyle = '#f8fafc';
+          for (const fl of snowflakes) {
+            fl.y += fl.vy * dt;
+            fl.x += fl.vx * dt + Math.sin(globalT * 1.1 + fl.r) * 8 * dt;
+            if (fl.y > H + 10) {
+              fl.y = -10;
+              fl.x = Math.random() * W;
+            }
+            if (fl.x > W + 10) fl.x = -10;
+            if (fl.x < -10) fl.x = W + 10;
+            ctx.globalAlpha = fl.alpha * snowAlphaMult;
+            ctx.beginPath();
+            ctx.arc(fl.x, fl.y, fl.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // Плавающие признания вокруг сердца
+        const wordsAlpha = phase === 'heart'
+          ? 1
+          : (phase === 'morph' ? clamp(1 - morphProgress * 2.4) : 0);
+
+        if (wordsAlpha > 0.01) {
+          ctx.save();
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          for (const w of loveWords) {
+            const ang = w.angle + globalT * w.speed;
+            const wx = centerX + Math.cos(ang) * w.radius;
+            const wy = centerY + Math.sin(ang) * w.radius * 0.88;
+            const twinkle = 0.65 + 0.35 * Math.sin(globalT * 2.2 + w.phase);
+            ctx.globalAlpha = wordsAlpha * twinkle * 0.9;
+            ctx.fillStyle = w.color;
+            ctx.shadowColor = w.color;
+            ctx.shadowBlur = 10;
+            ctx.font = `500 ${w.size}px 'Inter', sans-serif`;
+            ctx.fillText(w.text, wx, wy);
+          }
+          ctx.restore();
+        }
+
+        // Задняя часть золотой гирлянды (всегда рисуется при spiralProgress > 0)
+        drawGarland(false, globalT);
+
+        // Отрисовка пиксельного сердца / превращения / ёлки
+        const breathe = phase === 'heart' ? (1 + Math.sin(globalT * 3.1) * 0.065) : 1;
+
+        ctx.save();
+        if (phase === 'heart') {
+          const bgGlow = ctx.createRadialGradient(centerX, centerY, 8, centerX, centerY, hitRadius * 1.15);
+          bgGlow.addColorStop(0, `rgba(255, 42, 95, ${0.28 + Math.sin(globalT * 3.1) * 0.08})`);
+          bgGlow.addColorStop(0.55, 'rgba(244, 63, 94, 0.09)');
+          bgGlow.addColorStop(1, 'rgba(5, 5, 10, 0)');
+          ctx.fillStyle = bgGlow;
+          ctx.beginPath();
+          ctx.arc(centerX, centerY, hitRadius * 1.15, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        for (const p of particles) {
+          if (phase === 'heart') {
+            if (!p.isPrimaryHeart) continue;
+            const px = centerX + (p.hx - centerX) * breathe;
+            const py = centerY + (p.hy - centerY) * breathe;
+            const s = p.hSize * breathe;
+            ctx.globalAlpha = 0.88 + 0.12 * Math.sin(globalT * 3.5 + p.twinklePhase);
+            ctx.fillStyle = p.hColor;
+            ctx.shadowColor = '#ff2a5f';
+            ctx.shadowBlur = 12;
+            ctx.fillRect(px - s * 0.5, py - s * 0.5, s, s);
+          } else {
+            const localP = clamp((morphProgress - p.delay) / (1 - p.delay));
+            let px, py, sz, color, alpha;
+
+            if (localP < 0.32) {
+              const ep = easeOutCubic(localP / 0.32);
+              px = lerp(p.hx, p.bx, ep);
+              py = lerp(p.hy, p.by, ep);
+              sz = lerp(p.isPrimaryHeart ? p.hSize : 2, p.tSize * 1.15, ep);
+              color = p.isPrimaryHeart ? p.hColor : '#fde047';
+              alpha = 0.95;
+            } else {
+              const ep = easeInOutCubic((localP - 0.32) / 0.68);
+              px = lerp(p.bx, p.tx, ep);
+              py = lerp(p.by, p.ty, ep);
+              sz = lerp(p.tSize * 1.15, p.tSize, ep);
+              color = ep > 0.45 ? p.tColor : p.hColor;
+              // Гарантированный минимум прозрачности для всех огоньков и пикселей ёлки
+              const twinkle = p.isOrnament
+                ? (0.78 + 0.22 * Math.sin(globalT * p.twinkleSpeed + p.twinklePhase))
+                : (0.85 + 0.15 * Math.sin(globalT * 2.0 + p.twinklePhase));
+              alpha = lerp(0.95, twinkle, ep);
+            }
+
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = color;
+            ctx.shadowColor = color;
+            ctx.shadowBlur = p.isOrnament ? 14 : 6;
+            ctx.fillRect(px - sz * 0.5, py - sz * 0.5, sz, sz);
+          }
+        }
+        ctx.restore();
+
+        // Передняя часть золотой гирлянды (всегда рисуется при spiralProgress > 0)
+        drawGarland(true, globalT);
+
+        // Вспышка искр при нажатии на сердечко
+        if (clickSparks.length > 0) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          for (let i = clickSparks.length - 1; i >= 0; i--) {
+            const sp = clickSparks[i];
+            sp.x += sp.vx * dt;
+            sp.y += sp.vy * dt;
+            sp.vx *= 0.94;
+            sp.vy *= 0.94;
+            sp.life -= sp.decay * dt;
+            if (sp.life <= 0) {
+              clickSparks.splice(i, 1);
+              continue;
+            }
+            ctx.globalAlpha = sp.life;
+            ctx.fillStyle = sp.color;
+            ctx.beginPath();
+            ctx.arc(sp.x, sp.y, sp.size * sp.life, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // Сияющая золотая звезда на вершине
+        if (starProgress > 0) {
+          const starEase = easeOutCubic(starProgress);
+          const starPulse = 1 + Math.sin(globalT * 3.2) * 0.1;
+          const starSize = clamp(Math.min(W, H) * 0.055, 22, 34) * starEase * starPulse;
+
+          if (phase === 'star') {
+            ctx.save();
+            ctx.translate(centerX, treeTopY);
+            ctx.globalCompositeOperation = 'lighter';
+            const rayAlpha = Math.sin(starProgress * Math.PI) * 0.65;
+            ctx.strokeStyle = `rgba(254, 240, 138, ${rayAlpha})`;
+            ctx.lineWidth = 2;
+            for (const ray of starRays) {
+              const len = ray.length * (0.4 + starEase * 0.9);
+              ctx.beginPath();
+              ctx.moveTo(0, 0);
+              ctx.lineTo(Math.cos(ray.angle) * len, Math.sin(ray.angle) * len);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+
+          drawStar(centerX, treeTopY, starSize, 0.95, globalT * 0.25);
+        }
+
+        requestAnimationFrame(render);
+      }
+
+      // --- Обработчики событий ---
+      canvas.addEventListener('pointermove', (e) => {
+        if (phase === 'heart' && isInsideHeart(e.clientX, e.clientY)) {
+          canvas.style.cursor = 'pointer';
+        } else {
+          canvas.style.cursor = 'default';
+        }
+      });
+
+      canvas.addEventListener('click', (e) => {
+        if (phase === 'heart' && isInsideHeart(e.clientX, e.clientY)) {
+          triggerMorph();
+        }
+      });
+
+      canvas.addEventListener('touchstart', (e) => {
+        if (phase === 'heart' && e.touches.length > 0) {
+          const t = e.touches[0];
+          if (isInsideHeart(t.clientX, t.clientY)) {
+            triggerMorph();
+          }
+        }
+      }, { passive: true });
+
+      replayBtn.addEventListener('click', resetScene);
+      window.addEventListener('resize', resize);
+
+      // Старт
+      resize();
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>
